@@ -199,26 +199,41 @@ Open the **Gradle tool window** (`View` > `Tool Windows` > `Gradle`) and navigat
 ## Testing Endpoints & Authentication Matrix
 
 ### 1. Public Endpoint (No Auth)
-```bash
-curl -i http://localhost:8080/
-```
-**Expected Response:** `HTTP 200 OK` &mdash; `Hello World!`
+
+- **Browser URL:** [http://localhost:8080/](http://localhost:8080/)
+- **cURL:**
+  ```bash
+  curl -i http://localhost:8080/
+  ```
+
+**Expected Response:**  
+`HTTP 200 OK` &mdash; `Hello World!`
 
 ---
 
 ### 2. HTTP Basic Authentication
+
 ```bash
 curl -i -u user:password http://localhost:8080/private
 ```
-**Expected Response:** `Welcome to this very private page, ~[user]~! 🥳🎉🍾`
+
+**Expected Response:**  
+```text
+Welcome to this very private page, ~[user]~! 🥳🎉🍾
+```
 
 ---
 
 ### 3. Custom Robot Header Authentication
+
 ```bash
 curl -i --header "x-robot-password: beep-boop" http://localhost:8080/private
 ```
-**Expected Response:** `Welcome to this very private page, ~[Mr Robot]~! 🥳🎉🍾`
+
+**Expected Response:**  
+```text
+Welcome to this very private page, ~[Mr Robot]~! 🥳🎉🍾
+```
 
 *Test failure with invalid password:*
 ```bash
@@ -229,18 +244,45 @@ curl -i --header "x-robot-password: wrong-password" http://localhost:8080/privat
 ---
 
 ### 4. Form-Based Login (Browser)
-1. Open `http://localhost:8080/private` in your browser.
-2. Spring Security automatically redirects to the default `/login` page.
-3. **Scenario A (Standard User):** Enter `user` / `password`.
-4. **Scenario B (Admin Provider):** Enter `daniel` / *any password*.
+
+1. Open your browser and navigate to: [http://localhost:8080/private](http://localhost:8080/private)
+2. Spring Security intercepts the unauthenticated request and redirects to the default login page: [http://localhost:8080/login](http://localhost:8080/login)
+
+#### Scenario A (Standard User):
+- **Username:** `user`
+- **Password:** `password`
+- **Expected Response:**
+  ```text
+  Welcome to this very private page, ~[user]~! 🥳🎉🍾
+  ```
+
+#### Scenario B (Admin Provider):
+- **Username:** `daniel`
+- **Password:** *Any password*
+- **Expected Response:**
+  ```text
+  Welcome to this very private page, ~[daniel]~! 🥳🎉🍾
+  ```
 
 ---
 
 ### 5. Google OAuth2 / OpenID Connect & Rate Limiting
-1. Navigate to `http://localhost:8080/login` and click the **Google** link.
-2. Authenticate with your Google account.
-3. Upon redirection to `/private`, your full name is dynamically resolved via `OidcUser.getFullName()`.
-4. **Rate Limit Verification:** Re-authenticating via Google within 60 seconds triggers the custom `RateLimitedAuthenticationProvider`, throwing `BadCredentialsException: Cannot log in right now: rate limited`.
+
+1. Navigate to: [http://localhost:8080/login](http://localhost:8080/login)
+2. Click the **Google** login link.
+3. Authenticate with your Google account.
+4. Upon successful login, you are redirected to `/private` where your name is dynamically resolved via `OidcUser.getFullName()`.
+
+**Expected Response:**  
+```text
+Welcome to this very private page, ~[John Doe]~! 🥳🎉🍾
+```
+
+**Rate Limiting Verification:**  
+If you log out and attempt to re-authenticate with Google more than once within **60 seconds**, the custom `RateLimitedAuthenticationProvider` intercepts the request:
+```text
+BadCredentialsException: Cannot log in right now: rate limited
+```
 
 ---
 
@@ -279,3 +321,4 @@ Shows how to tap into Spring Security's internal builder lifecycle to wrap frame
 
 - **Original Workshop:** Based on the Devoxx Spring Security Workshop by [Daniel Garnier-Moiroux](https://github.com/Kehrlann).
 - **Modernization & Upgrade:** Upgraded to **Java 17**, **Spring Boot 3.3.4**, and **Spring Security 6** using modern Lambda DSL configurations and Jakarta EE standards.
+```
