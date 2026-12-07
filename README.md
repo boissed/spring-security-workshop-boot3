@@ -1,447 +1,281 @@
-# Spring Security Workshop - Boot 3
+# Spring Security 6 Deep-Dive & Authentication Workshop (Boot 3)
 
-A comprehensive Spring Security demonstration project showcasing multiple authentication mechanisms including form-based login, OAuth2/OIDC (Google), Basic Authentication, and custom authentication providers. This project is an **upgrade of the `spring-security-workshop-code` module**, migrating from **Java 11/Spring Boot 2** to **Java 17/Spring Boot 3** with Jakarta EE.
+[![Java 17](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/projects/jdk/17/)
+[![Spring Boot 3.3.4](https://img.shields.io/badge/Spring_Boot-3.3.4-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Spring Security 6](https://img.shields.io/badge/Spring_Security-6.x-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)](https://spring.io/projects/spring-security)
+[![OAuth2 / OIDC](https://img.shields.io/badge/OAuth2_/_OIDC-Google_Identity-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/identity/protocols/oauth2)
+[![Gradle](https://img.shields.io/badge/Gradle-Build_Tool-02303A?style=for-the-badge&logo=gradle&logoColor=white)](https://gradle.org/)
 
-## Project Description
+A hands-on, enterprise-oriented **Spring Security 6** workshop demonstrating custom authentication architecture, composite filter chains, OAuth2/OIDC integration, and rate-limiting decoration in **Spring Boot 3.3+** and **Java 17**.
 
-This application demonstrates Spring Security configurations including:
+This project represents a complete migration and architectural upgrade from the Devoxx workshop (originally Java 11 / Spring Boot 2 / `javax.*`) to **Java 17 / Spring Boot 3 / Jakarta EE (`jakarta.*`)**.
 
-- **Multiple authentication mechanisms** (Form login, OAuth2/OpenID Connect with Google, Basic Auth, Custom Robot authentication)
-- **In-memory session management** (standard Tomcat container sessions)
-- **Custom authentication providers** (DanielAuthenticationProvider, RobotAuthenticationProvider)
-- **OAuth2 rate limiting** to prevent excessive login attempts
-- **In-memory user storage** for demonstration purposes
+---
 
-The application includes both public and private pages, with various authentication methods to access protected resources. This is a workshop/tutorial project focused on demonstrating Spring Security authentication mechanisms.
+## Table of Contents
 
-**Note**: This module uses **in-memory sessions** managed by Tomcat (cookie: `JSESSIONID`). It does NOT include database persistence, Spring Session, JOOQ, or advanced session management.
+- [Executive Summary & Technical Highlights](#executive-summary--technical-highlights)
+- [Architecture & Security Filter Chain](#architecture--security-filter-chain)
+- [Authentication Mechanisms & Use Cases](#authentication-mechanisms--use-cases)
+- [Technical Stack & Dependencies](#technical-stack--dependencies)
+- [Project Directory Structure](#project-directory-structure)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Google Cloud OAuth2 Setup](#google-cloud-oauth2-setup)
+  - [Configuration](#configuration)
+  - [Build and Run](#build-and-run)
+- [Testing Endpoints & Authentication Matrix](#testing-endpoints--authentication-matrix)
+- [Key Security Concepts Demonstrated](#key-security-concepts-demonstrated)
+- [Troubleshooting](#troubleshooting)
+- [Credits & Attribution](#credits--attribution)
 
-## Tech Stack
+---
 
-### Core Technologies
+## Executive Summary & Technical Highlights
 
-- **Java**: 17
-- **Spring Boot**: 3.x
-- **Jakarta EE**: `jakarta.*` imports (upgraded from `javax.*`)
-- **Build Tool**: Gradle
+This project demonstrates deep internal knowledge of Spring Security's architecture beyond basic boilerplate:
 
-### Key Dependencies
+- **Custom Security DSL (`AbstractHttpConfigurer`):** Implemented `RobotAccountConfigurer` to register custom filters and providers fluently inside `HttpSecurity`.
+- **Non-Standard Header Authentication:** Dedicated `RobotAccountFilter` extracting custom headers (`x-robot-password`) and constructing custom `Authentication` tokens.
+- **Provider Chain Customization:** Multiple `AuthenticationProvider` implementations (`DanielAuthenticationProvider`, `RobotAuthenticationProvider`) working alongside default username/password providers.
+- **Dynamic Post-Processing & Rate Limiting:** Intercepting internal Spring Security beans via `ObjectPostProcessor` to decorate the OIDC Authorization Code provider with an in-memory sliding window rate limiter.
+- **Multi-Protocol Support:** Form Login, HTTP Basic Auth, Custom HTTP Headers, and OAuth2/OIDC Social Login coexisting seamlessly in a single `SecurityFilterChain`.
+- **Standardized In-Memory Session Management:** Employs embedded Tomcat container-managed sessions (`JSESSIONID`) without external session stores.
 
-- **Spring Security 6.x** (Boot 3 compatible)
-- **Spring OAuth2 Client** - Google OpenID Connect integration
-- **Thymeleaf** - Server-side template engine (if used for views)
-- **Embedded Tomcat** - Servlet container with standard in-memory session management
+---
 
-### What This Module Does NOT Include
+## Architecture & Security Filter Chain
 
-- ❌ Spring Session (no database-backed sessions)
-- ❌ JOOQ or JPA (no database operations)
-- ❌ Custom IP validation filters
-- ❌ Database-backed user roles or permissions
-- ❌ Persistent session storage
+```mermaid
+graph TD
+    Client[HTTP Client / Browser / cURL] --> FilterChain[SecurityFilterChain]
 
-This is a **simplified workshop module** demonstrating Spring Security authentication mechanisms with in-memory users and sessions.
+    subgraph SecurityFilterChain["Spring Security 6 Filter Chain"]
+        direction TB
+        F1["RobotAccountFilter (custom header x-robot-password)"]
+        F2["UsernamePasswordAuthenticationFilter (Form Login)"]
+        F3["BasicAuthenticationFilter (HTTP Basic)"]
+        F4["OAuth2LoginAuthenticationFilter (Google OIDC)"]
+        F5["AuthorizationFilter (authorizeHttpRequests)"]
 
-## Project Structure
+        F1 --> F2 --> F3 --> F4 --> F5
+    end
 
-### Main Source Structure
+    subgraph AuthManager["ProviderManager (AuthenticationManager)"]
+        AP1["RobotAuthenticationProvider"]
+        AP2["DanielAuthenticationProvider"]
+        AP3["DaoAuthenticationProvider (InMemoryUserDetailsManager)"]
+        AP4["RateLimitedAuthenticationProvider (Decorating OidcAuthorizationCodeAuthenticationProvider)"]
+    end
 
-**Java Package:** `wf.garnier.devoxx`
-
-- `SecurityConfig.java` - Main security configuration
-- `DanielAuthenticationProvider.java` - Custom admin authentication
-- `RobotAuthenticationProvider.java` - Robot authentication via headers
-- `RateLimiteAuthenticationProviderProcessor.java` - OAuth2 rate limiting
-
-### Resources
-
-**Configuration:**
-- `application.yml` - Main application configuration
-
-**Templates** (Thymeleaf):
-- `login.html` - Custom login page
-- `dashboard.html` - User dashboard after login
-- `private.html` - Protected page
-
-**Static Resources:**
-- `css/` - Stylesheets
-- `js/` - JavaScript files
-- `images/` - Image assets
-
-### Build Files
-
-- `build.gradle` - Gradle build configuration
-- `settings.gradle` - Gradle settings
-- `gradlew` / `gradlew.bat` - Gradle wrapper scripts
-
-## Prerequisites
-
-### Required Software
-
-- **Java 17** or higher (required for Spring Boot 3 and Jakarta EE)
-- **Gradle 7.x+** (or use the included Gradle wrapper)
-- **IDE** (recommended): IntelliJ IDEA, Eclipse, or VS Code with Java extensions
-
-### Optional but Recommended
-
-- **Git** - For version control
-- **Postman or cURL** - For testing REST endpoints
-- **Modern Web Browser** - Chrome, Firefox, Edge, or Safari
-
-### Google Cloud Console Setup
-
-For OAuth2/OIDC authentication with Google:
-
-1. Create a Google Cloud account at [console.cloud.google.com](https://console.cloud.google.com)
-2. Create a new project (or select existing)
-3. Enable **Google+ API** or **Google Identity Services**
-4. Create **OAuth 2.0 credentials**:
-    - Navigate to **APIs & Services** > **Credentials**
-    - Click **Create Credentials** > **OAuth 2.0 Client ID**
-    - Application type: **Web application**
-    - Add authorized redirect URI: `http://localhost:8080/login/oauth2/code/google`
-    - Save the **Client ID** and **Client Secret** for configuration
-
-### Environment Setup
-
-Ensure `JAVA_HOME` is set correctly:
-
-```bash
-# Linux/Mac
-echo $JAVA_HOME
-
-# Windows
-echo %JAVA_HOME%
+    F1 -. delegates .-> AP1
+    F2 -. delegates .-> AP2
+    F2 -. delegates .-> AP3
+    F3 -. delegates .-> AP3
+    F4 -. delegates .-> AP4
+    F5 --> Endpoints["HelloWorldController (/ & /private)"]
 ```
 
-Verify Java version:
-```bash
-java -version
-# Should show version 17 or higher
+---
+
+## Authentication Mechanisms & Use Cases
+
+| Authentication Type | Principal / Identity | Credentials / Parameters | Description / Purpose |
+| :--- | :--- | :--- | :--- |
+| **Standard User (Form & Basic)** | `user` (`ROLE_USER`) | `password` | In-memory authentication via `InMemoryUserDetailsManager`. |
+| **Special Admin User** | `daniel` (`ROLE_admin`) | *Any password* | Custom `DanielAuthenticationProvider` granting instant admin access. |
+| **Custom Robot (Header)** | `Mr Robot` (`ROLE_robot`) | Header: `x-robot-password: beep-boop` | Header-based machine authentication via `RobotAccountFilter`. |
+| **Google OAuth2 / OIDC** | Authenticated Google user | Google Cloud OAuth2 Client | Social identity federation extracting full name from `OidcUser`. |
+| **Rate-Limited OIDC** | Authenticated Google user | 1 attempt / 60 sec per user | Rejects login spam using `RateLimitedAuthenticationProvider`. |
+
+---
+
+## Technical Stack & Dependencies
+
+| Component | Version / Spec | Purpose |
+| :--- | :--- | :--- |
+| **Language** | Java 17 | Core runtime (Modern LTS features) |
+| **Framework** | Spring Boot 3.3.4 | Core framework and auto-configuration |
+| **Security Framework** | Spring Security 6.x | Lambda DSL security configuration & filter chain |
+| **Identity / Social** | `spring-boot-starter-oauth2-client` | Google OpenID Connect / OAuth2 integration |
+| **Web Runtime** | `spring-boot-starter-web` | REST endpoints and embedded Apache Tomcat |
+| **Jakarta EE** | Jakarta Servlet 6.0 | Modern `jakarta.servlet.*` namespace API |
+| **Build Tool** | Gradle | Build, dependency, and packaging management |
+
+---
+
+## Project Directory Structure
+
+```text
+spring-security-workshop-boot3/
+├── src/
+│   ├── main/
+│   │   ├── java/wf/garnier/devoxx/
+│   │   │   ├── DevoxxApplication.java                      # Spring Boot Entry Point
+│   │   │   ├── SecurityConfig.java                         # Main SecurityFilterChain Configuration
+│   │   │   ├── HelloWorldController.java                   # Public & Private REST Endpoints
+│   │   │   │
+│   │   │   ├── DanielAuthenticationProvider.java           # Custom Provider: Password-agnostic Admin
+│   │   │   ├── RobotAuthentication.java                    # Custom Authentication Token
+│   │   │   ├── RobotAuthenticationProvider.java            # Custom Provider: Header Token Validator
+│   │   │   ├── RobotAccountFilter.java                     # Custom Filter: Extracts 'x-robot-password'
+│   │   │   ├── RobotAccountConfigurer.java                 # Custom AbstractHttpConfigurer DSL
+│   │   │   │
+│   │   │   ├── RateLimitedAuthenticationProvider.java      # Decorator: Sliding Window Rate Limiter
+│   │   │   └── RateLimiteAuthenticationProviderProcessor.java # ObjectPostProcessor for OIDC Provider
+│   │   │
+│   │   └── resources/
+│   │       ├── application-example.yml                     # Configuration template (Credentials)
+│   │       └── application.yml                             # Local config (Git-ignored)
+│   │
+│   └── test/
+│       └── java/wf/garnier/devoxx/                         # Integration & Unit Tests
+│
+├── build.gradle                                            # Gradle build configuration
+├── settings.gradle                                         # Project name settings
+└── README.md
 ```
 
-## Configuration
+> **Note on Views & Static Resources:**
+> This application is built as a lightweight REST/API service. It does not use server-side template engines like Thymeleaf. Default login/logout views are rendered automatically by Spring Security's built-in default page generator. Security rules for `/css/**`, `/js/**`, `/images/**`, and `/favicon.ico` allow standard Spring Boot static resource handling without authentication.
 
-### Application Configuration File
-
-**Important:** The `application.yml` file contains sensitive OAuth2 credentials and is not included in the repository.
-
-1. Copy the template file:
-   ```bash
-   cp src/main/resources/application-example.yml src/main/resources/application.yml
-   ```
-
-2. Edit `src/main/resources/application.yml` and replace the placeholders with your actual Google OAuth2 credentials:
-    - `YOUR_GOOGLE_CLIENT_ID_HERE` → Your Google Client ID
-    - `YOUR_GOOGLE_CLIENT_SECRET_HERE` → Your Google Client Secret
-
-3. **Never commit** the actual `application.yml` file to version control!
-
-
-### Environment Variables
-Set the following environment variables before running:
-**Google OAuth2 Credentials:**
-
-```bash
-# Linux/Mac
-export GOOGLE_CLIENT_ID="your-actual-client-id"
-export GOOGLE_CLIENT_SECRET="your-actual-client-secret"
-
-# Windows CMD
-set GOOGLE_CLIENT_ID=your-actual-client-id
-set GOOGLE_CLIENT_SECRET=your-actual-client-secret
-
-# Windows PowerShell
-$env:GOOGLE_CLIENT_ID="your-actual-client-id"
-$env:GOOGLE_CLIENT_SECRET="your-actual-client-secret"
-```
-
-### In-Memory User Credentials
-
-The application includes a default in-memory user for testing:
-
-- **Username:** `user`
-- **Password:** `password`
-- **Role:** `ROLE_USER`
-
-
-### Robot Authentication Password
-
-Custom header-based authentication is configured with:
-
-- **Header:** `x-robot-password`
-- **Passwords:** `beep-boop` or `boop-beep`
-
-### Google OAuth2 Configuration
-
-**Redirect URI** (configured in Google Cloud Console):
-`http://localhost:8080/login/oauth2/code/google`
-
-**Important:** Ensure this exact URI is added to your Google OAuth2 Client's authorized redirect URIs.
-### Security Notes
-- **Never commit** actual credentials to version control
-- Use environment variables or external configuration for sensitive data
-- The password prefix is for demo purposes only - **do not use in production** `{noop}`
-- For production, use proper password encoders like BCrypt
+---
 
 ## Getting Started
 
-### 1. Clone the Repository
+### Prerequisites
+
+- **Java Development Kit (JDK) 17+**
+- **Gradle 7.x+** (or use the included wrapper `./gradlew`)
+- **Google Cloud Console account** (for OAuth2 login testing)
+
+### Google Cloud OAuth2 Setup
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/).
+2. Navigate to **APIs & Services** > **Credentials**.
+3. Create an **OAuth 2.0 Client ID** (Application type: **Web application**).
+4. Add the Authorized Redirect URI:
+   ```text
+   http://localhost:8080/login/oauth2/code/google
+   ```
+5. Note your **Client ID** and **Client Secret**.
+
+### Configuration
+
+Create your `application.yml` from the provided example template:
 
 ```bash
-git clone <repository-url>
-cd spring-security-workshop-code-boot3
+cp src/main/resources/application-example.yml src/main/resources/application.yml
 ```
-### 2. Configure Environment Variables
-Set your Google OAuth2 credentials:
 
+Edit `src/main/resources/application.yml`:
+```yaml
+logging.level:
+  org.springframework.security: TRACE
+
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: YOUR_GOOGLE_CLIENT_ID_HERE
+            client-secret: YOUR_GOOGLE_CLIENT_SECRET_HERE
+```
+
+### Build and Run
+
+#### Via Gradle CLI
 ```bash
-# Linux/Mac
-export GOOGLE_CLIENT_ID="your-actual-client-id"
-export GOOGLE_CLIENT_SECRET="your-actual-client-secret"
-
-# Windows CMD
-set GOOGLE_CLIENT_ID=your-actual-client-id
-set GOOGLE_CLIENT_SECRET=your-actual-client-secret
-
-# Windows PowerShell
-$env:GOOGLE_CLIENT_ID="your-actual-client-id"
-$env:GOOGLE_CLIENT_SECRET="your-actual-client-secret"
+./gradlew bootRun
 ```
 
-### 3. Build the Project
-Using Gradle wrapper (recommended):
-`./gradlew clean build`
+#### Via IntelliJ IDEA
+Open the **Gradle tool window** (`View` > `Tool Windows` > `Gradle`) and navigate to:
+`Tasks` > `application` > `bootRun`.
 
-### 4. Run the Application
-**Option A: Using Gradle Command Line**
-`./gradlew bootRun`
+---
 
-**Option B: Using IntelliJ IDEA Gradle Window**
+## Testing Endpoints & Authentication Matrix
 
-1. Open the **Gradle** panel (right side of IDE)
-2. Navigate to: `spring-security-workshop-code-boot3` > `Tasks` > `application` > `bootRun`
-3. Double-click to run
-
-**Option C: Using the JAR File**
-`java -jar build/libs/spring-security-workshop-code-boot3-*.jar`
-
-### 5. Access the Application
-
-Open your browser and navigate to:
-
-- **Home/Public page:** http://localhost:8080/
-- **Login page:** http://localhost:8080/login
-- **Private page** (requires authentication): http://localhost:8080/private
-
-### 6. Test Authentication
-
-Try the different authentication methods:
-
-**Form Login:**
-
-1. Go to http://localhost:8080/private
-2. Enter username: `user`
-3. Enter password: `password`
-
-**Google OAuth2:**
-
-- Click the "Login with Google" button on the login page
-- Authenticate with your Google account
-
-**Basic Authentication (via cURL):**
-
+### 1. Public Endpoint (No Auth)
 ```bash
-curl -u user:password http://localhost:8080/private
+curl -i http://localhost:8080/
 ```
+**Expected Response:** `HTTP 200 OK` &mdash; `Hello World!`
 
-**Robot Authentication (via cURL):**
+---
 
+### 2. HTTP Basic Authentication
 ```bash
-curl --header "x-robot-password: beep-boop" http://localhost:8080/private
+curl -i -u user:password http://localhost:8080/private
 ```
-**Expected response:**
+**Expected Response:** `Welcome to this very private page, ~[user]~! 🥳🎉🍾`
 
-`Welcome to this very private page, ~[Mr Robot]~! 🥳🎉🍾`
+---
 
-## API Endpoints
+### 3. Custom Robot Header Authentication
+```bash
+curl -i --header "x-robot-password: beep-boop" http://localhost:8080/private
+```
+**Expected Response:** `Welcome to this very private page, ~[Mr Robot]~! 🥳🎉🍾`
 
-### Public Endpoints (No Authentication Required)
+*Test failure with invalid password:*
+```bash
+curl -i --header "x-robot-password: wrong-password" http://localhost:8080/private
+```
+**Expected Response:** `HTTP 401 Unauthorized` &mdash; `You are not Mr Robot...`
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/` | Public home page - "Hello World!" |
-| GET | `/login` | Login page (form & Google OAuth2 button) |
-| GET | `/login-error` | Login error page |
-| GET | `/error` | Error page |
+---
 
-### Protected Endpoints (Authentication Required)
+### 4. Form-Based Login (Browser)
+1. Open `http://localhost:8080/private` in your browser.
+2. Spring Security automatically redirects to the default `/login` page.
+3. **Scenario A (Standard User):** Enter `user` / `password`.
+4. **Scenario B (Admin Provider):** Enter `daniel` / *any password*.
 
-| Method | Endpoint | Description | Required Role |
-|--------|----------|-------------|---------------|
-| GET | `/private` | Private page | Authenticated user |
+---
 
-### Authentication Endpoints
+### 5. Google OAuth2 / OpenID Connect & Rate Limiting
+1. Navigate to `http://localhost:8080/login` and click the **Google** link.
+2. Authenticate with your Google account.
+3. Upon redirection to `/private`, your full name is dynamically resolved via `OidcUser.getFullName()`.
+4. **Rate Limit Verification:** Re-authenticating via Google within 60 seconds triggers the custom `RateLimitedAuthenticationProvider`, throwing `BadCredentialsException: Cannot log in right now: rate limited`.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/login` | Process login form |
-| GET | `/oauth2/authorization/google` | Initiate Google OAuth2 login |
-| GET | `/login/oauth2/code/google` | OAuth2 callback URL |
-| POST | `/logout` | Logout |
+---
 
-## Additional Resources
+## Key Security Concepts Demonstrated
 
-### Tutorial Video
+### 1. Extending Spring Security DSL with `AbstractHttpConfigurer`
+Instead of cluttering the `SecurityConfig` bean, custom configuration logic is encapsulated cleanly:
+```java
+http.with(new RobotAccountConfigurer(), robot -> robot
+    .password("beep-boop")
+    .password("boop-beep")
+);
+```
 
-- **Devoxx YouTube Tutorial**: [Spring Security Workshop](https://www.youtube.com/watch?v=iJ2muJniikY&ab_channel=Devoxx)
+### 2. ObjectPostProcessor for Bean Decoration
+Shows how to tap into Spring Security's internal builder lifecycle to wrap framework-created beans (such as `OidcAuthorizationCodeAuthenticationProvider`) with custom cross-cutting concerns (Rate Limiting) without replacing standard configuration.
 
-### Related Documentation
+### 3. Container vs. Distributed Sessions
+- Sessions in this module are **in-memory** and managed directly by the embedded **Tomcat** container via the standard `JSESSIONID` cookie.
+- Demonstrates clear separation between in-memory single-node sessions and distributed session stores (like Spring Session with Redis).
 
-- **Spring Security Docs**: https://spring.io/projects/spring-security
-- **Spring Boot Reference**: https://docs.spring.io/spring-boot/docs/current/reference/html/
-- **Spring Session**: https://spring.io/projects/spring-session
-- **JOOQ Documentation**: https://www.jooq.org/doc/latest/manual/
-
-### Original Project
-
-This is an upgraded version of the `spring-security-workshop-code` module:
-
-- **Original**: Java 11 + Spring Boot 2
-- **This Version**: Java 17 + Spring Boot 3 + Jakarta EE
-
-## Security Features Summary
-
-✅ **Authentication Methods**
-
-- Form-based login with in-memory user (`user` / `password`)
-- OAuth2/OIDC (Google) with rate limiting
-- HTTP Basic Authentication
-- Custom header-based Robot authentication (`x-robot-password`)
-- Custom Daniel authentication provider (accepts any password for user `daniel`)
-
-✅ **Session Management**
-
-- **In-memory sessions** managed by Tomcat container
-- Cookie name: `JSESSIONID` (standard servlet container cookie)
-- Sessions are **NOT** persisted to database
-- Sessions lost on server restart
-
-**Note**: This module does not use Spring Session. For database-backed session examples with Redis or JDBC, see the `spring-session` modules in the parent repository.
-
-✅ **Custom Authentication Providers**
-
-- `DanielAuthenticationProvider` - Special admin user that accepts any password
-- `RobotAuthenticationProvider` - Header-based authentication with configurable passwords
-- `RateLimitedAuthenticationProvider` - Wrapper to prevent OAuth2 login spam
-
-✅ **OAuth2 Rate Limiting**
-
-- Prevents excessive Google login attempts
-- Rate-limited OAuth2 authentication (1 attempt per 60 seconds)
-- Custom `RateLimiteAuthenticationProviderProcessor` for OIDC providers
-
-✅ **Security Configuration**
-
-- Custom DSL for Robot account configuration (`RobotAccountConfigurer`)
-- HTTP Basic authentication support
-- Form-based login with custom pages
-- OAuth2/OIDC integration with Google
-
-## What This Module Does NOT Include
-
-❌ **Spring Session** - No database-backed session persistence  
-❌ **JOOQ or JPA** - No database operations or ORM  
-❌ **IP Validation Filters** - No IP-based session validation  
-❌ **Database User Storage** - Users are in-memory only  
-❌ **Persistent Sessions** - Sessions are lost on restart  
-❌ **Advanced CSRF Configuration** - Uses Spring Security defaults
-
-This is a **workshop/demonstration module** focused on showcasing different Spring Security authentication mechanisms with minimal dependencies.
+---
 
 ## Troubleshooting
 
-### Common Issues
+| Symptom | Cause | Solution |
+| :--- | :--- | :--- |
+| `Cannot log in right now: rate limited` | OAuth2 login was attempted more than once within 60 seconds. | Wait 60 seconds before initiating another Google login (intentional security rate-limiting). |
+| `redirect_uri_mismatch` on Google login | Authorized redirect URI in Google Cloud Console is incorrect. | Ensure `http://localhost:8080/login/oauth2/code/google` is added under Authorized Redirect URIs. |
+| `invalid_client` error | Missing or invalid Client ID / Secret in `application.yml`. | Verify credentials in `src/main/resources/application.yml`. |
+| Sessions lost on restart | In-memory session lifecycle. | Expected behavior for container-managed in-memory sessions (`JSESSIONID`). |
 
-**Issue: "Rate limited" error on Google login**
+---
 
-- **Cause**: OAuth2 rate limiting is configured to prevent multiple login attempts
-- **Solution**: Wait 60 seconds between login attempts
-- **Note**: This is intentional security behavior
+## Credits & Attribution
 
-**Issue: Sessions lost after server restart**
-
-- **Cause**: Sessions are stored in memory (not persisted)
-- **Solution**: This is expected behavior - sessions are not persisted to database
-- **Note**: For persistent sessions, use Spring Session modules like `spring-session-sample-boot-redis`
-
-**Issue: CSRF token validation fails**
-
-- **Cause**: Missing or invalid CSRF token
-- **Solution**:
-    1. Ensure cookies are enabled in browser
-    2. Verify `CookieCsrfTokenRepository` is configured
-    3. For forms: Thymeleaf automatically includes `_csrf` token
-    4. For AJAX: Read token from `XSRF-TOKEN` cookie and send as `X-XSRF-TOKEN` header
-
-**Issue: OAuth2 redirect URI mismatch**
-
-- **Cause**: Redirect URI in Google Cloud Console doesn't match application configuration
-- **Solution**:
-    1. Verify Google Cloud Console has: `http://localhost:8080/login/oauth2/code/google`
-    2. Ensure the port matches your server configuration
-    3. Check for typos in the URI
-
-**Issue: Application won't start - Port 8080 already in use**
-
-- **Cause**: Another application is using port 8080
-- **Solution**:
-    1. Stop the other application using port 8080
-    2. Or change port in `application.yml`: `server.port: 8081`
-
-**Issue: Google OAuth2 login fails with "invalid_client"**
-
-- **Cause**: Incorrect client ID or client secret
-- **Solution**:
-    1. Verify environment variables are set correctly
-    2. Check for extra spaces or quotes in the credentials
-    3. Regenerate credentials in Google Cloud Console if necessary
-
-### Debug Mode
-
-Enable debug logging for Spring Security:
-
-```yaml
-logging:
-  level:
-    org.springframework.security: DEBUG
-    wf.garnier.devoxx: DEBUG
-```
-
-### Checking Application Health
-Verify the application is running:
-`curl http://localhost:8080/`
-
-Expected: Redirect to login page or public content
-
-## Production Considerations
-⚠️ **Important: This is a workshop/demonstration project**
-Before deploying to production, consider:
-1. **Remove in-memory users**: Use database-backed authentication
-2. **Secure password storage**: Never use prefix in production `{noop}`
-3. **Environment variables**: Store all sensitive data in environment variables or secrets management
-4. **HTTPS**: Always use HTTPS in production
-5. **CORS**: Configure proper CORS policies for your domains
-6. **Rate limiting**: Implement comprehensive rate limiting
-7. **Logging**: Configure appropriate logging levels (remove DEBUG)
-8. **Session timeout**: Adjust based on security requirements
-9. **Database**: Use production-grade database with proper backup strategy
-10. **Security headers**: Review and adjust CSP and other security headers
-
-## License
-See the `LICENSE` file in the project root.
-## Contributing
-This is a workshop project based on the Devoxx tutorial. For the latest updates and contributions, refer to the original workshop materials.
-**Last Updated**: 2026-08-24
-**Spring Boot Version**: 3.x
-**Java Version**: 17
+- **Original Workshop:** Based on the Devoxx Spring Security Workshop by [Daniel Garnier-Moiroux](https://github.com/Kehrlann).
+- **Modernization & Upgrade:** Upgraded to **Java 17**, **Spring Boot 3.3.4**, and **Spring Security 6** using modern Lambda DSL configurations and Jakarta EE standards.
