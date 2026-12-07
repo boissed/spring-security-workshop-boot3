@@ -38,3 +38,6 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### To use locally only
+README.txt
