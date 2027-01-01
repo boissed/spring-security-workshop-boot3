@@ -18,7 +18,6 @@ This project represents a complete migration and architectural upgrade from the 
 - [Architecture & Security Filter Chain](#architecture--security-filter-chain)
 - [Authentication Mechanisms & Use Cases](#authentication-mechanisms--use-cases)
 - [Technical Stack & Dependencies](#technical-stack--dependencies)
-- [Project Directory Structure](#project-directory-structure)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
   - [Google Cloud OAuth2 Setup](#google-cloud-oauth2-setup)
@@ -102,42 +101,9 @@ graph TD
 | **Jakarta EE** | Jakarta Servlet 6.0 | Modern `jakarta.servlet.*` namespace API |
 | **Build Tool** | Gradle | Build, dependency, and packaging management |
 
----
-
-## Project Directory Structure
-
-```text
-spring-security-workshop-boot3/
-├── src/
-│   ├── main/
-│   │   ├── java/wf/garnier/devoxx/
-│   │   │   ├── DevoxxApplication.java                      # Spring Boot Entry Point
-│   │   │   ├── SecurityConfig.java                         # Main SecurityFilterChain Configuration
-│   │   │   ├── HelloWorldController.java                   # Public & Private REST Endpoints
-│   │   │   │
-│   │   │   ├── DanielAuthenticationProvider.java           # Custom Provider: Password-agnostic Admin
-│   │   │   ├── RobotAuthentication.java                    # Custom Authentication Token
-│   │   │   ├── RobotAuthenticationProvider.java            # Custom Provider: Header Token Validator
-│   │   │   ├── RobotAccountFilter.java                     # Custom Filter: Extracts 'x-robot-password'
-│   │   │   ├── RobotAccountConfigurer.java                 # Custom AbstractHttpConfigurer DSL
-│   │   │   │
-│   │   │   ├── RateLimitedAuthenticationProvider.java      # Decorator: Sliding Window Rate Limiter
-│   │   │   └── RateLimiteAuthenticationProviderProcessor.java # ObjectPostProcessor for OIDC Provider
-│   │   │
-│   │   └── resources/
-│   │       ├── application-example.yml                     # Configuration template (Credentials)
-│   │       └── application.yml                             # Local config (Git-ignored)
-│   │
-│   └── test/
-│       └── java/wf/garnier/devoxx/                         # Integration & Unit Tests
-│
-├── build.gradle                                            # Gradle build configuration
-├── settings.gradle                                         # Project name settings
-└── README.md
-```
-
-> **Note on Views & Static Resources:**
-> This application is built as a lightweight REST/API service. It does not use server-side template engines like Thymeleaf. Default login/logout views are rendered automatically by Spring Security's built-in default page generator. Security rules for `/css/**`, `/js/**`, `/images/**`, and `/favicon.ico` allow standard Spring Boot static resource handling without authentication.
+> **Architectural Note on Default Views & Static Assets:**
+> - **Default View Generation:** The application operates as a lightweight REST service without external template engines (e.g., Thymeleaf). Login (`/login`) and logout views are auto-generated dynamically at runtime by Spring Security's `DefaultLoginPageGeneratingFilter`.
+> - **Static Resource Resolution:** The security rules permitting `/favicon.ico`, `/css/**`, `/js/**`, and `/images/**` leverage Spring Boot's default resource handler paths (`classpath:/static/`, `classpath:/public/`), ensuring unauthenticated access for browser assets and favicons.
 
 ---
 
@@ -219,7 +185,7 @@ curl -i -u user:password http://localhost:8080/private
 
 **Expected Response:**  
 ```text
-Welcome to this very private page, ~[user]~! 🥳🎉🍾
+Welcome to this very private page, ~[user]~! 
 ```
 
 ---
@@ -232,7 +198,7 @@ curl -i --header "x-robot-password: beep-boop" http://localhost:8080/private
 
 **Expected Response:**  
 ```text
-Welcome to this very private page, ~[Mr Robot]~! 🥳🎉🍾
+Welcome to this very private page, ~[Mr Robot]~! 
 ```
 
 *Test failure with invalid password:*
@@ -253,7 +219,7 @@ curl -i --header "x-robot-password: wrong-password" http://localhost:8080/privat
 - **Password:** `password`
 - **Expected Response:**
   ```text
-  Welcome to this very private page, ~[user]~! 🥳🎉🍾
+  Welcome to this very private page, ~[user]~! 
   ```
 
 #### Scenario B (Admin Provider):
@@ -261,7 +227,7 @@ curl -i --header "x-robot-password: wrong-password" http://localhost:8080/privat
 - **Password:** *Any password*
 - **Expected Response:**
   ```text
-  Welcome to this very private page, ~[daniel]~! 🥳🎉🍾
+  Welcome to this very private page, ~[daniel]~! 
   ```
 
 ---
@@ -275,7 +241,7 @@ curl -i --header "x-robot-password: wrong-password" http://localhost:8080/privat
 
 **Expected Response:**  
 ```text
-Welcome to this very private page, ~[John Doe]~! 🥳🎉🍾
+Welcome to this very private page, ~[John Doe]~! 
 ```
 
 **Rate Limiting Verification:**  
@@ -321,4 +287,3 @@ Shows how to tap into Spring Security's internal builder lifecycle to wrap frame
 
 - **Original Workshop:** Based on the Devoxx Spring Security Workshop by [Daniel Garnier-Moiroux](https://github.com/Kehrlann).
 - **Modernization & Upgrade:** Upgraded to **Java 17**, **Spring Boot 3.3.4**, and **Spring Security 6** using modern Lambda DSL configurations and Jakarta EE standards.
-```
